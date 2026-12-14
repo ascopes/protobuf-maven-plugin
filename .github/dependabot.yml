@@ -44,14 +44,25 @@ updates:
     labels:
       - dependencies
     groups:
-      maven:
+      # Keep Maven related changes in their own group.
+      apache-maven:
         patterns:
-          - "*"
-        exclude-patterns:
-          # Excluded from grouping to generate individual PRs:
-          # Error Prone and NullAway versions must be kept in lockstep.
+          - "org.apache.maven:*"
+          - "org.apache.maven.*:*"
+      # Excluded from grouping to generate individual PRs:
+      # Error Prone and NullAway versions must be kept in lockstep.
+      error-prone:
+        patterns:
           - "com.google.errorprone:*"
           - "com.uber.nullaway:*"
+      # Keep protobuf changes in their own group.
+      protobuf:
+        patterns:
+          - "com.google.protobuf:*"
+      # Everything else can go together.
+      other-dependencies:
+        patterns:
+          - "*"
     ignore:
       # Maven versions should be kept in lockstep with the version
       # of Maven that is in use.
