@@ -44,7 +44,8 @@ class JavaAppToExecutableScriptFactoryTest {
     var hostSystem = mock(HostSystem.class);
     when(hostSystem.getJavaExecutablePath()).thenReturn(Path.of("/usr/bin/java"));
     when(hostSystem.getPathSeparator()).thenReturn(":");
-    when(hostSystem.isProbablyWindows()).thenReturn(false);
+    var isWindows = System.getProperty("os.name").contains("Windows");
+    when(hostSystem.isProbablyWindows()).thenReturn(isWindows);
     var temporarySpace = mock(TemporarySpace.class);
     when(temporarySpace.createTemporarySpace(any(String[].class))).thenReturn(tempDir);
     var pathResolver = mock(SystemPathBinaryResolver.class);
@@ -64,12 +65,17 @@ class JavaAppToExecutableScriptFactoryTest {
 
     // Then
     var arguments = tempDir.resolve("args.txt");
+    var expectedScript = tempDir.resolve(isWindows ? "invoke.bat" : "invoke.sh");
     assertThat(script)
-        .isEqualTo(tempDir.resolve("invoke.sh"))
-        .isExecutable();
-    assertThat(Files.readString(script))
-        .startsWith("#!/bin/sh\n")
-        .contains("/usr/bin/java");
+        .isEqualTo(expectedScript);
+    var scriptText = Files.readString(script);
+    if (isWindows) {
+      assertThat(scriptText).startsWith("@echo off\r\n");
+    } else {
+      assertThat(script).isExecutable();
+      assertThat(scriptText).startsWith("#!/bin/sh\n");
+    }
+    assertThat(scriptText).contains("/usr/bin/java");
     var argumentText = Files.readString(arguments);
     assertThat(argumentText)
         .contains(
