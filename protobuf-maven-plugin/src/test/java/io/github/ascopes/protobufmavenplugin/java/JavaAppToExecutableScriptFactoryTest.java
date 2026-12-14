@@ -64,7 +64,7 @@ class JavaAppToExecutableScriptFactoryTest {
     var script = factory.toExecutable(app);
 
     // Then
-    var arguments = tempDir.resolve("args.txt");
+    final var arguments = tempDir.resolve("args.txt");
     var expectedScript = tempDir.resolve(isWindows ? "invoke.bat" : "invoke.sh");
     assertThat(script)
         .isEqualTo(expectedScript);
