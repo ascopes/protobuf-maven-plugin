@@ -428,7 +428,7 @@
               </annotationProcessorPath>
             </annotationProcessorPaths>
             <compilerArgs combine.children="append">
-              <compilerArg>-Xlint:all,-classfile,-processing,-requires-automatic,-serial</compilerArg>
+              <compilerArg>-Xlint:all,-classfile,-fallthrough,-processing,-requires-automatic,-serial</compilerArg>
             </compilerArgs>
             <failOnWarning>true</failOnWarning>
             <parameters>true</parameters>
