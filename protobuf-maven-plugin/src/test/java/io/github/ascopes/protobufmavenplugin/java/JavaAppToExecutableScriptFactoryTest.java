@@ -28,8 +28,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @DisplayName("JavaAppToExecutableScriptFactory tests")
 class JavaAppToExecutableScriptFactoryTest {
@@ -38,13 +39,15 @@ class JavaAppToExecutableScriptFactoryTest {
   Path tempDir;
 
   @DisplayName("the generated script and JVM argument file contain the requested invocation")
-  @Test
-  void generatedScriptAndJvmArgumentFileContainTheRequestedInvocation() throws Exception {
+  @ValueSource(booleans = {true, false})
+  @ParameterizedTest(name = "for Windows={0}")
+  void generatedScriptAndJvmArgumentFileContainTheRequestedInvocation(
+      boolean isWindows
+  ) throws Exception {
     // Given
     var hostSystem = mock(HostSystem.class);
     when(hostSystem.getJavaExecutablePath()).thenReturn(Path.of("/usr/bin/java"));
     when(hostSystem.getPathSeparator()).thenReturn(":");
-    var isWindows = System.getProperty("os.name").contains("Windows");
     when(hostSystem.isProbablyWindows()).thenReturn(isWindows);
     var temporarySpace = mock(TemporarySpace.class);
     when(temporarySpace.createTemporarySpace(any(String[].class))).thenReturn(tempDir);
@@ -72,7 +75,9 @@ class JavaAppToExecutableScriptFactoryTest {
     if (isWindows) {
       assertThat(scriptText).startsWith("@echo off\r\n");
     } else {
-      assertThat(script).isExecutable();
+      if (!System.getProperty("os.name").contains("Windows")) {
+        assertThat(script).isExecutable();
+      }
       assertThat(scriptText).startsWith("#!/bin/sh\n");
     }
     assertThat(scriptText).contains("/usr/bin/java");
