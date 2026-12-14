@@ -97,9 +97,9 @@
     <json.version>20260814</json.version>
     <jsonassert.version>2.0-rc1</jsonassert.version>
     <junit.version>6.0.0</junit.version>
-    <maven-core.version>3.10.2</maven-core.version>
+    <maven-core.version>3.10.3</maven-core.version>
     <maven-plugin-annotations.version>3.16.0</maven-plugin-annotations.version>
-    <maven-plugin-api.version>3.10.2</maven-plugin-api.version>
+    <maven-plugin-api.version>3.10.3</maven-plugin-api.version>
     <!-- GH-772: must be kept on v1 for Maven 3.9.x -->
     <maven-resolver-api.version>1.9.27</maven-resolver-api.version>
     <!-- GH-772: must be kept on v1 for Maven 3.9.x -->
@@ -133,7 +133,7 @@
     <maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
     <maven-site-plugin.version>3.22.0</maven-site-plugin.version>
     <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
-    <maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
+    <maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
     <!-- Must be on v9 or newer to correctly generate indexes for Java 17 builds -->
     <sisu-maven-plugin.version>1.1.2</sisu-maven-plugin.version>
 
