@@ -68,7 +68,8 @@ class SanctionedExecutableTransformerTest {
     when(execution.getGoal()).thenReturn("test");
     when(execution.getExecutionId()).thenReturn("test");
     var transformer = new SanctionedExecutableTransformer(project, execution);
-    var executable = Files.writeString(tempDir.resolve("protoc"), "binary");
+    var executableContents = new byte[] {0x00, 0x01, (byte) 0xFE, 0x7F};
+    var executable = Files.write(tempDir.resolve("protoc"), executableContents);
     var sanctionedPath = tempDir.resolve("sanctioned");
     var invocation = ImmutableProtocInvocation.builder()
         .protocPath(executable)
@@ -90,7 +91,7 @@ class SanctionedExecutableTransformerTest {
         .resolve("protoc-protoc");
     assertThat(result.getProtocPath())
         .isEqualTo(expectedExecutable)
-        .hasSameTextualContentAs(executable);
+        .hasBinaryContent(executableContents);
     assertThat(result.getSanctionedExecutablePath()).isEqualTo(sanctionedPath);
   }
 }
