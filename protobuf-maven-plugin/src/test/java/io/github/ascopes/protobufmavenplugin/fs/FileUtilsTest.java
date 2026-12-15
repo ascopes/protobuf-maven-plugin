@@ -223,7 +223,6 @@ class FileUtilsTest {
       Files.writeString(dir2.resolve("ccc.txt"), "eggsSpam");
 
       var root2 = fs2.getRoot().resolve("target").resolve("directory");
-      Files.createDirectories(root2);
 
       // When
       List<Path> expectedResult;
