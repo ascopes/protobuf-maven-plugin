@@ -92,10 +92,11 @@ jobs:
             maven-version: 3.9.6  # Minimum version
 
           # Note: this runner is expensive!
-          - title: osx/arm/mvn${{ needs.validate.outputs.default_maven_version }}/jdk17
-            os-name: macos-26
-            java-version: 17
-            maven-version: "${{ needs.validate.outputs.default_maven_version }}"
+          # I have disabled it temporarily as GitHub is experiencing issues scheduling with it
+          #- title: osx/arm/mvn${{ needs.validate.outputs.default_maven_version }}/jdk17
+          #  os-name: macos-26
+          #  java-version: 17
+          #  maven-version: "${{ needs.validate.outputs.default_maven_version }}"
 
           - title: win/x86/mvn${{ needs.validate.outputs.default_maven_version }}/jdk17
             os-name: windows-2025
