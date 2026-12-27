@@ -18,17 +18,13 @@ package io.github.ascopes.protobufmavenplugin.java;
 import static java.util.Objects.requireNonNullElse;
 
 import io.github.ascopes.protobufmavenplugin.fs.FileUtils;
-import io.github.ascopes.protobufmavenplugin.fs.TemporarySpace;
 import io.github.ascopes.protobufmavenplugin.system.ArgumentFileBuilder;
 import io.github.ascopes.protobufmavenplugin.system.HostSystem;
-import io.github.ascopes.protobufmavenplugin.system.SystemPathBinaryResolver;
 import io.github.ascopes.protobufmavenplugin.utils.ResolutionException;
-import java.io.BufferedWriter;
 import java.io.IOException;
 import java.lang.module.ModuleFinder;
 import java.lang.module.ModuleReference;
 import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -45,17 +41,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Implementation of an executable factory that converts Java apps to executables by making an
- * OS-specific shell script and argline file.
+ * Factory that builds an {@link ArgumentFileBuilder} holding the arguments to invoke a JVM app
+ * on the given platform, then writes it to a file in the requested directory.
  *
  * @author Ashley Scopes
- * @since 4.1.1
+ * @since 5.1.14
  */
-@Description("Converts Java applications into native executable formats.")
+@Description("Converts Java applications into native executable formats")
 @MojoExecutionScoped
 @Named
-final class JavaAppToExecutableScriptFactory implements JavaAppToExecutableFactory {
-
+final class ArgLineFactory {
   private static final List<String> DEFAULT_ARGS = List.of();
   private static final List<String> DEFAULT_JVM_ARGS = List.of(
       "-XX:TieredStopAtLevel=1",
@@ -65,37 +60,21 @@ final class JavaAppToExecutableScriptFactory implements JavaAppToExecutableFacto
       "-Xms32m",
       "-Xshare:auto"
   );
-  private static final Logger log = LoggerFactory.getLogger(JavaAppToExecutableScriptFactory.class);
+
+  private static final Logger log = LoggerFactory.getLogger(ArgLineFactory.class);
 
   private final HostSystem hostSystem;
-  private final TemporarySpace temporarySpace;
-  private final SystemPathBinaryResolver pathResolver;
 
   @Inject
-  JavaAppToExecutableScriptFactory(
-      HostSystem hostSystem,
-      TemporarySpace temporarySpace,
-      SystemPathBinaryResolver pathResolver
-  ) {
+  ArgLineFactory(HostSystem hostSystem) {
     this.hostSystem = hostSystem;
-    this.temporarySpace = temporarySpace;
-    this.pathResolver = pathResolver;
   }
 
-  @Override
-  public Path toExecutable(JavaApp app) throws ResolutionException {
-    var argLine = buildArgLine(app);
-    var javaPath = hostSystem.getJavaExecutablePath();
-    var scratchDir = temporarySpace.createTemporarySpace("java-apps", app.getUniqueName());
-
-    log.debug("Arguments for JVM app \"{}\" are:\n{}", app, argLine);
-
-    return hostSystem.isProbablyWindows()
-        ? writeWindowsScripts(javaPath, scratchDir, argLine)
-        : writePosixScripts(javaPath, scratchDir, argLine);
-  }
-
-  private ArgumentFileBuilder buildArgLine(JavaApp app) throws ResolutionException {
+  public Path createArgLineFile(
+      Path directory,
+      Charset charset,
+      JavaApp app
+  ) throws ResolutionException {
     var args = new ArgumentFileBuilder();
 
     // Caveat: we currently ignore the Class-Path JAR manifest entry. Not sure why we would want
@@ -123,7 +102,15 @@ final class JavaAppToExecutableScriptFactory implements JavaAppToExecutableFacto
     requireNonNullElse(app.getJvmArgs(), DEFAULT_ARGS)
         .forEach(args::add);
 
-    return args;
+    log.debug("Arguments for JVM app \"{}\" are:\n{}", app, args);
+
+    var argumentFile = directory.resolve("args.txt");
+    try (var writer = Files.newBufferedWriter(argumentFile, charset)) {
+      args.writeToJavaArgumentFile(writer);
+    } catch (IOException ex) {
+      throw new ResolutionException("Failed to write argument file \"" + argumentFile + "\"", ex);
+    }
+    return argumentFile;
   }
 
   private Predicate<String> checkValidJvmConfigArg(JavaApp app) {
@@ -154,7 +141,7 @@ final class JavaAppToExecutableScriptFactory implements JavaAppToExecutableFacto
     // fun.
 
     if (app.getMainClass() != null) {
-      // The user provided it explicitly in the configuration, so trust their judgement.
+      // The user provided it explicitly in the configuration, so trust their judgment.
       log.debug("Using user-provided main class for app \"{}\": {}", app, app.getMainClass());
       return app.getMainClass();
     }
@@ -242,114 +229,5 @@ final class JavaAppToExecutableScriptFactory implements JavaAppToExecutableFacto
         // Sort as the order of output is arbitrary, and this ensures reproducible builds.
         .sorted(Comparator.comparing(Path::toString))
         .toList();
-  }
-
-  private Path writePosixScripts(
-      Path javaExecutable,
-      Path scratchDir,
-      ArgumentFileBuilder argFileBuilder
-  ) throws ResolutionException {
-    var sh = pathResolver.resolve("sh").orElseThrow();
-    var argumentFile = writeArgumentFile(StandardCharsets.UTF_8, scratchDir, argFileBuilder);
-
-    var script = scratchDir.resolve("invoke.sh");
-    writeAndPropagateExceptions(script, StandardCharsets.UTF_8, true, writer -> {
-      writer.append("#!")
-          .append(sh.toString())
-          .append('\n')
-          .append("set -o errexit\n");
-      quoteShellArg(writer, javaExecutable.toString());
-      writer.append(' ');
-      quoteShellArg(writer, "@" + argumentFile);
-      writer.append('\n');
-    });
-
-    return script;
-  }
-
-  private Path writeWindowsScripts(
-      Path javaExecutable,
-      Path scratchDir,
-      ArgumentFileBuilder argFileBuilder
-  ) throws ResolutionException {
-    var argumentFile = writeArgumentFile(StandardCharsets.ISO_8859_1, scratchDir, argFileBuilder);
-
-    var script = scratchDir.resolve("invoke.bat");
-    writeAndPropagateExceptions(script, StandardCharsets.ISO_8859_1, false, writer -> {
-      writer.append("@echo off\r\n");
-      quoteBatchArg(writer, javaExecutable.toString());
-      writer.append(" ");
-      quoteBatchArg(writer, "@" + argumentFile);
-      writer.append("\r\n");
-    });
-
-    return script;
-  }
-
-  private Path writeArgumentFile(
-      Charset charset,
-      Path scratchDir,
-      ArgumentFileBuilder argumentFileBuilder
-  ) throws ResolutionException {
-    var argumentFile = scratchDir.resolve("args.txt");
-    writeAndPropagateExceptions(
-        argumentFile,
-        charset,
-        false,
-        argumentFileBuilder::writeToJavaArgumentFile
-    );
-    return argumentFile;
-  }
-
-  private void quoteShellArg(Appendable appendable, String arg) throws IOException {
-    // POSIX file names can be a bit more complicated and may need escaping
-    // in certain edge cases to remain valid.
-    appendable.append('\'');
-    for (var i = 0; i < arg.length(); ++i) {
-      var c = arg.charAt(i);
-      switch (c) {
-        case '\\' -> appendable.append("\\\\");
-        case '\'' -> appendable.append("'\"'\"'");
-        case '\n' -> appendable.append("'$'\\n''");
-        case '\r' -> appendable.append("'$'\\r''");
-        case '\t' -> appendable.append("'$'\\t''");
-        default -> appendable.append(c);
-      }
-    }
-    appendable.append('\'');
-  }
-
-  private void quoteBatchArg(Appendable appendable, String arg) throws IOException {
-    // All the escapable characters in batch files other than quotes
-    // are considered to be illegal characters in Windows file names,
-    // so we can make the assumption that we don't need to change much
-    // here.
-    appendable.append("\"")
-        .append(arg.replace("\"", "\"\"\""))
-        .append("\"");
-  }
-
-  private static void writeAndPropagateExceptions(
-      Path file,
-      Charset charset,
-      boolean makeExecutable,
-      WriteOperation writeOperation
-  ) throws ResolutionException {
-    try {
-      try (var writer = Files.newBufferedWriter(file, charset)) {
-        writeOperation.writeTo(writer);
-      }
-      if (makeExecutable) {
-        FileUtils.makeExecutable(file);
-      }
-    } catch (IOException ex) {
-      throw new ResolutionException("An unexpected IO error occurred while writing to " + file, ex);
-    }
-  }
-
-  @FunctionalInterface
-  private interface WriteOperation {
-
-    void writeTo(BufferedWriter writer) throws IOException;
   }
 }
