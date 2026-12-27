@@ -325,7 +325,7 @@ final class JavaAppToExecutableScriptFactory implements JavaAppToExecutableFacto
     // so we can make the assumption that we don't need to change much
     // here.
     appendable.append("\"")
-        .append(arg.replaceAll("\"", "\"\"\""))
+        .append(arg.replace("\"", "\"\"\""))
         .append("\"");
   }
 
