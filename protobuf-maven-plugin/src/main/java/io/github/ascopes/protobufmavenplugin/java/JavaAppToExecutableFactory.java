@@ -41,7 +41,23 @@ public final class JavaAppToExecutableFactory {
 
   @Inject
   JavaAppToExecutableFactory(List<ExecutableBuildingStrategy> executableBuildingStrategies) {
-    this.executableBuildingStrategies = executableBuildingStrategies;
+    // Quirk: Sisu injects a List<T> as a lazy-evaluating implementation of list. We encounter
+    // issues with doing this in that if we call `.toExecutable(...)` from a worker thread that is
+    // not the main thread, the Sisu MojoExecutionScoped scope momento marker is not available. This
+    // will result in Sisu crashing with a wiring exception late in the execution, e.g:
+    //
+    // 1) [Guice/ErrorInCustomProvider]: OutOfScopeException: Cannot access
+    //     Key[type=ExecutableBatchScriptBuildingStrategy, annotation=[none]] outside of a
+    //     scoping block
+    // at ClassRealm[plugin>io.github.ascopes:protobuf-maven-plugin:5.1.14-SNAPSHOT, parent:
+    //    ClassLoaders$AppClassLoader@78308db1]
+    //     \_ installed by: WireModule -> PlexusBindingModule
+    //        while locating ExecutableBatchScriptBuildingStrategy
+    //        while locating Object annotated with *
+    //
+    // Fix this by immediately copying the resolved list during construction instead, forcing
+    // immediate resolution.
+    this.executableBuildingStrategies = List.copyOf(executableBuildingStrategies);
 
     if (executableBuildingStrategies.isEmpty()) {
       throw new IllegalStateException("Cannot find any executable binding strategies");
