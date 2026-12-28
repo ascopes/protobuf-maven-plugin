@@ -15,6 +15,33 @@
  */
 import java.nio.file.Path
 
+import static org.assertj.core.api.Assertions.assertThat
+
 Path baseDirectory = basedir.toPath().toAbsolutePath()
+Path generatedSourcesDir = baseDirectory.resolve("target/generated-sources/protobuf")
+Path classesDir = baseDirectory.resolve("target/classes")
+List<String> expectedGeneratedFiles = [
+    "org/example/Channel",
+    "org/example/ChannelOrBuilder",
+    "org/example/Message",
+    "org/example/MessageOrBuilder",
+    "org/example/User",
+    "org/example/UserOrBuilder",
+    "org/example/users/Avatar",
+    "org/example/users/AvatarFormat",
+    "org/example/users/AvatarOrBuilder",
+]
+
+assertThat(generatedSourcesDir).isDirectory()
+assertThat(classesDir).isDirectory()
+
+expectedGeneratedFiles.forEach {
+  assertThat(generatedSourcesDir.resolve("${it}.java"))
+      .exists()
+      .isNotEmptyFile()
+  assertThat(classesDir.resolve("${it}.class"))
+      .exists()
+      .isNotEmptyFile()
+}
 
 return true
