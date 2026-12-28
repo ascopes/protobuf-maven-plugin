@@ -87,21 +87,26 @@ public final class FileUtils {
   }
 
   public static FileSystem openZipAsFileSystem(Path zipPath) throws IOException {
-    // Impl note: unlike other constructors, calling this multiple times on the same path
-    // will open multiple file system objects. Other constructors do not appear to do this,
-    // so would not be thread-safe for concurrent plugin executions.
     try {
       log.trace("Opening a new NIO virtual file system for \"{}\"", zipPath);
 
       return FileSystemProvider.installedProviders()
           .stream()
+          // The built-in JAR file system provider, when not passed any attributes, acts just like
+          // a ZIP provider (since JARs are just ZIP files with a META-INF directory in the root).
+          // This is a nice and quick way of treating a ZIP like a live file system without having
+          // to use other APIs or extract it first.
           .filter(provider -> provider.getScheme().equalsIgnoreCase("jar"))
-          .findFirst()
+          .findAny()
           .orElseThrow(FileSystemNotFoundException::new)
+          // Impl note: unlike other constructors, calling this multiple times on the same path
+          // will open multiple file system objects. Other constructors do not appear to do this,
+          // so would not be thread-safe for concurrent plugin executions.
           .newFileSystem(zipPath, Map.of());
     } catch (Exception ex) {
       // The JDK will raise vague exceptions if we try to read something that is not a zip file.
-      // See ZipFileSystemProvider#getZipFileSystem for an example.
+      // See ZipFileSystemProvider#getZipFileSystem for an example. We catch all exception types
+      // here on purpose for now to deal with that.
       throw new IOException("Failed to open " + zipPath + " as a valid ZIP/JAR archive", ex);
     }
   }
@@ -112,6 +117,7 @@ public final class FileUtils {
       var permissions = new HashSet<>(Files.getPosixFilePermissions(path));
       permissions.add(PosixFilePermission.OWNER_EXECUTE);
       Files.setPosixFilePermissions(path, permissions);
+
     } catch (UnsupportedOperationException | IOException ex) {
       log.debug("Failed to set executable bits on \"{}\", continuing anyway", path, ex);
     }
@@ -168,9 +174,11 @@ public final class FileUtils {
     log.trace("Making \"{}\" writable", path);
 
     var dosView = Files.getFileAttributeView(path, DosFileAttributeView.class);
+
     if (dosView != null) {
       try {
         dosView.setReadOnly(false);
+
       } catch (IOException ex) {
         // GH-1085: Systems like NFS return a LinuxDosFileAttributeView where
         // the read-only flag is not supported. This will raise an error for
@@ -180,11 +188,13 @@ public final class FileUtils {
     }
 
     var posixView = Files.getFileAttributeView(path, PosixFileAttributeView.class);
+
     if (posixView != null) {
       try {
         var permissions = new HashSet<>(posixView.readAttributes().permissions());
         permissions.add(PosixFilePermission.OWNER_WRITE);
         posixView.setPermissions(permissions);
+
       } catch (IOException ex) {
         log.debug("Failed to set POSIX permissions on \"{}\", continuing anyway", path, ex);
       }
@@ -207,7 +217,8 @@ public final class FileUtils {
 
   public static void deleteTree(Path path) throws IOException {
     // Compared to checking if (!Files.exists(path)) first, this reduces the
-    // risk of other file-system based race conditions.
+    // risk of other file-system based race conditions by using .deleteIfExists
+    // for this implementation.
     try {
       Files.walkFileTree(path, new SimpleFileVisitor<>() {
         @Override
