@@ -16,10 +16,14 @@ on:
 jobs:
   validate:
     name: Validate
+    # Must be x86 for shellcheck to work.
     runs-on: ubuntu-latest
     timeout-minutes: 5
+
     outputs:
-      default_maven_version: ${{ steps.determine_default_maven_version.outputs.default_maven_version }}
+      current_maven_version: ${{ steps.determine_maven_versions.outputs.current_maven_version }}
+      oldest_maven_version: ${{ steps.determine_maven_versions.outputs.oldest_maven_version }}
+      newest_maven_version: ${{ steps.determine_maven_versions.outputs.newest_maven_version }}
 
     steps:
       - name: Checkout repository
@@ -60,17 +64,25 @@ jobs:
         # Purposely compile here so errorprone can run
         run: ./mvnw -B validate compile test-compile -DskipTests
 
-      - name: Determine default Maven version
-        id: determine_default_maven_version
+      - name: Determine Maven versions to build with
+        id: determine_maven_versions
         shell: bash
         if: always()
         run: |-
-          maven_version=$(./mvnw help:evaluate -Dexpression=maven.version -DforceStdout=true --quiet)
-          echo "Maven Version: ${maven_version}"
-          echo "default_maven_version=${maven_version}" >> "${GITHUB_OUTPUT}"
+          current_maven_version=$(./mvnw help:evaluate -Dexpression=maven.version -DforceStdout=true --quiet)
+          echo "Current Maven Version: ${current_maven_version}"
+          echo "current_maven_version=${current_maven_version}" >> "${GITHUB_OUTPUT}"
+
+          oldest_maven_version=$(./mvnw -f protobuf-maven-plugin/pom.xml help:evaluate -Dexpression=project.prerequisites.maven -DforceStdout=true --quiet)
+          echo "Oldest Maven Version: ${oldest_maven_version}"
+          echo "oldest_maven_version=${oldest_maven_version}" >> "${GITHUB_OUTPUT}"
+
+          newest_maven_version=4.0.0-rc-7
+          echo "Newewt Maven Version: ${newest_maven_version}"
+          echo "newest_maven_version=${newest_maven_version}" >> "${GITHUB_OUTPUT}"
 
   test:
-    name: Test (${{ matrix.title }})
+    name: Test - jdk ${{ matrix.java-version }}, maven ${{ matrix.maven-version }}, ${{ matrix.os-name }}
     runs-on: ${{ matrix.os-name }}
     timeout-minutes: 60
     needs:
@@ -86,46 +98,45 @@ jobs:
           ### matrix. Otherwise, coverage reporting may fail.
           ###
 
-          - title: lnx/x86/mvn3.9.6/jdk17
-            os-name: ubuntu-26.04
+          - os-name: ubuntu-26.04
             java-version: 17
-            maven-version: 3.9.6  # Minimum version supported by us.
+            maven-version: "${{ needs.validate.outputs.oldest_maven_version }}"
 
-          - title: win/x86/mvn${{ needs.validate.outputs.default_maven_version }}/jdk17
-            os-name: windows-2025
+          - os-name: ubuntu-26.04-arm
+            java-version: 27
+            maven-version: "${{ needs.validate.outputs.newest_maven_version }}"
+
+          - os-name: windows-2025
             java-version: 17
-            maven-version: "${{ needs.validate.outputs.default_maven_version }}"
+            maven-version: "${{ needs.validate.outputs.current_maven_version }}"
 
-          - title: win/arm/mvn${{ needs.validate.outputs.default_maven_version }}/jdk21
-            os-name: windows-11-arm
-            # This is the earliest-supported version on Windows ARM
+          - os-name: windows-11-arm
             java-version: 21
-            maven-version: "${{ needs.validate.outputs.default_maven_version }}"
+            maven-version: "${{ needs.validate.outputs.current_maven_version }}"
 
-          - title: lnx/arm/mvn${{ needs.validate.outputs.default_maven_version }}/jdk17
-            os-name: ubuntu-26.04-arm
-            java-version: 17
-            maven-version: "${{ needs.validate.outputs.default_maven_version }}"
-
-          - title: lnx/x86/mvn${{ needs.validate.outputs.default_maven_version }}/jdk17
-            os-name: ubuntu-26.04
-            java-version: 17
-            maven-version: "${{ needs.validate.outputs.default_maven_version }}"
-
-          - title: lnx/arm/mvn${{ needs.validate.outputs.default_maven_version }}/jdk21
-            os-name: ubuntu-26.04-arm
-            java-version: 21
-            maven-version: "${{ needs.validate.outputs.default_maven_version }}"
-
-          - title: lnx/arm/mvn${{ needs.validate.outputs.default_maven_version }}/jdk25
-            os-name: ubuntu-26.04-arm
+          - os-name: windows-11-arm
             java-version: 25
-            maven-version: "${{ needs.validate.outputs.default_maven_version }}"
+            maven-version: "${{ needs.validate.outputs.current_maven_version }}"
 
-          - title: lnx/x86/mvn4.0.0/jdk17
-            os-name: ubuntu-26.04
+          - os-name: windows-11-arm
+            java-version: 27
+            maven-version: "${{ needs.validate.outputs.current_maven_version }}"
+
+          - os-name: ubuntu-26.04-arm
             java-version: 17
-            maven-version: 4.0.0-rc-7
+            maven-version: "${{ needs.validate.outputs.current_maven_version }}"
+
+          - os-name: ubuntu-26.04-arm
+            java-version: 21
+            maven-version: "${{ needs.validate.outputs.current_maven_version }}"
+
+          - os-name: ubuntu-26.04-arm
+            java-version: 25
+            maven-version: "${{ needs.validate.outputs.current_maven_version }}"
+
+          - os-name: ubuntu-26.04-arm
+            java-version: 27
+            maven-version: "${{ needs.validate.outputs.current_maven_version }}"
 
     steps:
       - name: Checkout repository

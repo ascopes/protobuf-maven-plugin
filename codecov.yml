@@ -1,6 +1,6 @@
 codecov:
   notify:
-    after_n_builds: 9
+    after_n_builds: 10
   strict_yaml_branch: main
   require_ci_to_pass: true
 
