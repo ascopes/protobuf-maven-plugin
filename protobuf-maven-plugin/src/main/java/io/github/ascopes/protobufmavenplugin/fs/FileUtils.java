@@ -122,6 +122,9 @@ public final class FileUtils {
       Path newRoot,
       Stream<Path> paths
   ) throws IOException {
+    // Always ensure the root exists first.
+    Files.createDirectories(newRoot);
+
     var iter = paths.iterator();
     var newPaths = new ArrayList<Path>();
 
